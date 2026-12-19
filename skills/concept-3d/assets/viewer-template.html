@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="data:," />
+<title>3D 概念图</title>
+<style>
+  :root {
+    --ink: #10243a;
+    --ink-soft: #3f5a78;
+    --ink-faint: #6b86a3;
+    --line: #d3e0ee;
+    --accent: #2f7fe0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+    color: var(--ink);
+    background: radial-gradient(1200px 820px at 72% 18%, #ffffff 0%, #eef4fb 46%, #dce8f5 100%);
+  }
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { display: block; }
+
+  /* 标题卡 */
+  #titleCard {
+    position: fixed; top: 20px; left: 20px; z-index: 10;
+    max-width: min(420px, calc(100vw - 220px));
+    padding: 15px 18px 14px;
+    background: rgba(255, 255, 255, 0.80);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(31, 56, 88, 0.12);
+  }
+  #kicker {
+    font-size: 10.5px; letter-spacing: 1.6px; font-weight: 700;
+    color: #5b7a9d; text-transform: uppercase; margin-bottom: 4px;
+  }
+  #title { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 700; color: var(--ink); }
+  #subtitle { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-soft); }
+
+  /* 工具栏 */
+  #toolbar {
+    position: fixed; top: 20px; right: 20px; z-index: 10;
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;
+  }
+  #toolbar button {
+    padding: 8px 12px; border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.84);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: #23405f; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: background .15s ease, transform .15s ease;
+    font-family: inherit;
+  }
+  #toolbar button:hover { background: #ffffff; transform: translateY(-1px); }
+  #toolbar button:active { transform: translateY(0); }
+
+  /* 拆解滑块 */
+  #explodePanel {
+    position: fixed; top: 68px; right: 20px; z-index: 10;
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 10px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.80);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    font-size: 12px; color: #2f4a68; font-weight: 600;
+  }
+  #explodePanel input[type="range"] { width: 112px; accent-color: var(--accent); cursor: pointer; }
+  #explodeVal { width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-faint); }
+
+  /* 信息卡 */
+  #infoCard {
+    position: fixed; right: 20px; bottom: 64px; z-index: 12;
+    width: min(340px, calc(100vw - 40px));
+    padding: 15px 18px 16px;
+    background: rgba(255, 255, 255, 0.94);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    border-left: 4px solid var(--accent);
+    border-radius: 14px;
+    box-shadow: 0 14px 36px rgba(31, 56, 88, 0.18);
+  }
+  #infoCard[hidden] { display: none; }
+  #infoClose {
+    position: absolute; top: 7px; right: 10px;
+    border: none; background: transparent; font-size: 20px; line-height: 1;
+    color: #8098b3; cursor: pointer; padding: 2px 4px;
+  }
+  #infoClose:hover { color: #2f4a68; }
+  #infoKicker { font-size: 10.5px; letter-spacing: 1px; font-weight: 700; color: var(--ink-faint); margin-bottom: 3px; }
+  #infoName { margin: 0 22px 6px 0; font-size: 17px; color: var(--ink); }
+  #infoText { margin: 0; font-size: 13px; line-height: 1.65; color: #334e6b; }
+
+  /* 图例 */
+  #legend {
+    position: fixed; left: 20px; bottom: 58px; z-index: 10;
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 10px 14px; border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.78);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 24px rgba(31, 56, 88, 0.08);
+    font-size: 12px;
+  }
+  .legend-row { display: flex; align-items: center; gap: 8px; color: #2f4a68; font-weight: 600; white-space: nowrap; }
+  .legend-dot {
+    width: 12px; height: 12px; border-radius: 50%; flex: none;
+    border: 1px solid rgba(16, 36, 58, 0.12);
+  }
+
+  /* 底部提示 */
+  #hint {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 10;
+    padding: 6px 14px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.68);
+    font-size: 12px; color: #5c7896; white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* 3D 标签（CSS2D） */
+  .label3d {
+    padding: 3px 9px 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1.5px solid var(--accent);
+    color: #17324d;
+    font-size: 12px; font-weight: 700; line-height: 1.3;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(23, 50, 77, 0.14);
+    pointer-events: none;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  }
+
+  /* 加载与报错 */
+  #loading {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(238, 244, 251, 0.86);
+    color: #47688c; font-size: 14px; letter-spacing: .5px;
+    transition: opacity .35s ease;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  #errorBanner {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+    padding: 8px 16px; background: #c62828; color: #ffffff;
+    font-size: 13px; line-height: 1.5; white-space: pre-wrap;
+  }
+
+  @media (max-width: 680px) {
+    #titleCard { max-width: calc(100vw - 40px); padding: 12px 14px; }
+    #title { font-size: 17px; }
+    #subtitle { font-size: 11.5px; }
+    #toolbar { top: auto; bottom: 148px; right: 12px; flex-direction: column; }
+    #explodePanel { top: auto; bottom: 92px; right: 12px; }
+    #legend { display: none; }
+    #infoCard { right: 12px; bottom: 52px; width: calc(100vw - 24px); }
+    #hint { font-size: 10.5px; bottom: 10px; padding: 5px 10px; }
+    .label3d { font-size: 10px; padding: 2px 6px 3px; border-width: 1px; }
+  }
+</style>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <header id="titleCard">
+    <div id="kicker">3D 知识可视化</div>
+    <h1 id="title">加载中…</h1>
+    <p id="subtitle"></p>
+  </header>
+
+  <nav id="toolbar">
+    <button id="btnRotate" type="button">自动旋转：开</button>
+    <button id="btnLabels" type="button">标签：开</button>
+    <button id="btnReset" type="button">重置视角</button>
+  </nav>
+
+  <div id="explodePanel">
+    <label for="explode">拆解</label>
+    <input id="explode" type="range" min="0" max="100" value="0" />
+    <span id="explodeVal">0%</span>
+  </div>
+
+  <aside id="infoCard" hidden>
+    <button id="infoClose" type="button" aria-label="关闭">×</button>
+    <div id="infoKicker">已选中部件</div>
+    <h2 id="infoName"></h2>
+    <p id="infoText"></p>
+  </aside>
+
+  <aside id="legend"></aside>
+
+  <footer id="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 点击部件查看说明</footer>
+
+  <div id="loading">正在加载 3D 引擎…</div>
+  <div id="errorBanner" hidden></div>
+
+  <!-- 非 module 脚本：在 3D 引擎加载失败时也能给出提示 -->
+  <script>
+    (function () {
+      window.__conceptReady = false;
+      function showError(msg) {
+        var el = document.getElementById('errorBanner');
+        if (!el) return;
+        el.hidden = false;
+        el.textContent = '出错了：' + msg;
+        var loading = document.getElementById('loading');
+        if (loading) loading.classList.add('hidden');
+      }
+      window.__showConceptError = showError;
+      window.addEventListener('error', function (e) {
+        var msg = (e && e.message) ? e.message : '资源加载失败';
+        if (e && e.target && e.target !== window && e.target.tagName) {
+          msg = '资源加载失败：' + (e.target.src || e.target.href || e.target.tagName);
+        }
+        showError(msg);
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        showError(String((e && e.reason && e.reason.message) || (e && e.reason) || '未知错误'));
+      });
+      setTimeout(function () {
+        if (!window.__conceptReady) {
+          showError('3D 引擎加载超时（需要联网从 CDN 加载 three.js）。请检查网络，或改用静态 SVG 降级版。');
+        }
+      }, 10000);
+    })();
+  </script>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+    /* ============================================================
+       1. 概念配置（换概念时只改这一块）
+       ============================================================ */
+    const CONCEPT = {
+      title: '查看器模板（占位演示）',
+      subtitle: '复制本文件，替换 CONCEPT 和 buildModel()，即可生成任意概念的 3D 模型图。',
+      legend: [
+        { color: '#42A5F5', label: '主体' },
+        { color: '#FBC02D', label: '底座' }
+      ],
+      buildModel(THREE, h) {
+        // 所有部件都通过 h.add(...) 登记并自动挂到场景根节点；h.label(...) 添加 3D 标签。
+        const ball = new THREE.Mesh(
+          new THREE.SphereGeometry(1.2, 48, 32),
+          h.mat('#42A5F5', { roughness: 0.35 })
+        );
+        ball.position.set(0, 0.7, 0);
+        h.add(ball, {
+          name: '主体球',
+          info: '这是模板自带的占位部件。替换 buildModel() 后，这里会变成你的概念部件。',
+          explode: [0, 1.6, 0]
+        });
+
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.5, 1.9, 0.45, 48),
+          h.mat('#FBC02D', { roughness: 0.6 })
+        );
+        base.position.set(0, -0.9, 0);
+        h.add(base, {
+          name: '底座',
+          info: '用于测试点击高亮与拆解滑块的占位底座。',
+          explode: [0, -0.8, 0]
+        });
+
+        h.label('主体', [0, 2.5, 0], '#42A5F5');
+        h.label('底座', [0, -1.9, 0], '#FBC02D');
+      }
+    };
+
+    /* ============================================================
+       2. 查看器（通常不需要改动）
+       ============================================================ */
+    const $ = (id) => document.getElementById(id);
+
+    document.title = CONCEPT.title + ' · 3D 知识可视化';
+    $('title').textContent = CONCEPT.title;
+    $('subtitle').textContent = CONCEPT.subtitle || '';
+
+    // 场景、相机、渲染器
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(
+      42,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      4000
+    );
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(0x000000, 0);
+    $('stage').appendChild(renderer.domElement);
+    renderer.domElement.style.touchAction = 'none';
+
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    labelRenderer.domElement.style.position = 'absolute';
+    labelRenderer.domElement.style.top = '0';
+    labelRenderer.domElement.style.left = '0';
+    labelRenderer.domElement.style.pointerEvents = 'none';
+    $('stage').appendChild(labelRenderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.7;
+
+    // 光照
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xbfd0e0, 1.15));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    keyLight.position.set(6, 10, 8);
+    scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0.85);
+    fillLight.position.set(-8, -3, -6);
+    scene.add(fillLight);
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.5);
+    rimLight.position.set(0, -6, 8);
+    scene.add(rimLight);
+
+    // 建模辅助 API（交给 buildModel 使用）
+    const modelRoot = new THREE.Group();
+    scene.add(modelRoot);
+    const labelsGroup = new THREE.Group();
+    scene.add(labelsGroup);
+
+    const helpers = {
+      mat(color, opts = {}) {
+        const { opacity = 1, ...rest } = opts;
+        const transparent = rest.transparent !== undefined ? rest.transparent : opacity < 1;
+        return new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.5,
+          metalness: 0.05,
+          ...rest,
+          transparent,
+          opacity
+        });
+      },
+      add(mesh, meta = {}) {
+        mesh.userData.pick = {
+          name: meta.name || '部件',
+          info: meta.info || ''
+        };
+        mesh.userData.basePosition = mesh.position.clone();
+        const e = meta.explode || [0, 0, 0];
+        mesh.userData.explodeVec = new THREE.Vector3(e[0], e[1], e[2]);
+        modelRoot.add(mesh); // 自动挂到场景根节点（mesh 用绝对坐标定位）
+        return mesh;
+      },
+      label(text, pos = [0, 0, 0], color = '#2f7fe0') {
+        const el = document.createElement('div');
+        el.className = 'label3d';
+        el.textContent = text;
+        el.style.borderColor = color;
+        const obj = new CSS2DObject(el);
+        obj.position.set(pos[0], pos[1], pos[2]);
+        labelsGroup.add(obj);
+        return obj;
+      }
+    };
+
+    // 构建模型（兼容额外返回一个 Group 的写法）
+    const extraRoot = CONCEPT.buildModel(THREE, helpers);
+    if (extraRoot && extraRoot !== modelRoot) modelRoot.add(extraRoot);
+    modelRoot.updateMatrixWorld(true);
+
+    // 收集可点击部件
+    const pickables = [];
+    modelRoot.traverse((obj) => {
+      if (obj.isMesh && obj.userData.pick) {
+        obj.userData.baseEmissive = obj.material.emissive ? obj.material.emissive.getHex() : 0x000000;
+        obj.userData.baseEmissiveIntensity =
+          obj.material.emissiveIntensity !== undefined ? obj.material.emissiveIntensity : 1;
+        pickables.push(obj);
+      }
+    });
+
+    // 自动取景（包含拆解后的包围范围）
+    modelRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(modelRoot);
+    for (const mesh of pickables) {
+      const p = mesh.userData.basePosition.clone().add(mesh.userData.explodeVec);
+      box.expandByPoint(p);
+    }
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const radius = Math.max(size.length() * 0.5, 0.05);
+
+    camera.aspect = window.innerWidth / window.innerHeight;
+    let fitDist = (radius / Math.sin((camera.fov * Math.PI) / 360)) * 1.04;
+    if (camera.aspect < 1) fitDist = fitDist / Math.max(camera.aspect, 0.42);
+    const viewDir = new THREE.Vector3(0.78, 0.44, 1).normalize();
+    const initialPos = center.clone().add(viewDir.clone().multiplyScalar(fitDist));
+    camera.position.copy(initialPos);
+    camera.near = Math.max(fitDist / 200, 0.01);
+    camera.far = fitDist * 60;
+    camera.updateProjectionMatrix();
+
+    controls.target.copy(center);
+    controls.minDistance = fitDist * 0.2;
+    controls.maxDistance = fitDist * 5;
+    controls.update();
+
+    // 图例
+    const legendEl = $('legend');
+    if (Array.isArray(CONCEPT.legend) && CONCEPT.legend.length > 0) {
+      for (const item of CONCEPT.legend) {
+        const row = document.createElement('div');
+        row.className = 'legend-row';
+        const dot = document.createElement('span');
+        dot.className = 'legend-dot';
+        dot.style.background = item.color;
+        const txt = document.createElement('span');
+        txt.textContent = item.label;
+        row.appendChild(dot);
+        row.appendChild(txt);
+        legendEl.appendChild(row);
+      }
+    } else {
+      legendEl.style.display = 'none';
+    }
+
+    // 拆解
+    const explodeInput = $('explode');
+    function applyExplode() {
+      const t = Number(explodeInput.value) / 100;
+      for (const mesh of pickables) {
+        mesh.position
+          .copy(mesh.userData.basePosition)
+          .addScaledVector(mesh.userData.explodeVec, t);
+      }
+      $('explodeVal').textContent = Math.round(t * 100) + '%';
+    }
+    explodeInput.addEventListener('input', applyExplode);
+
+    // 标签开关
+    const btnLabels = $('btnLabels');
+    let labelsVisible = true;
+    btnLabels.addEventListener('click', () => {
+      labelsVisible = !labelsVisible;
+      labelsGroup.children.forEach((obj) => {
+        obj.visible = labelsVisible;
+      });
+      btnLabels.textContent = '标签：' + (labelsVisible ? '开' : '关');
+    });
+
+    // 自动旋转
+    const btnRotate = $('btnRotate');
+    btnRotate.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      btnRotate.textContent = '自动旋转：' + (controls.autoRotate ? '开' : '关');
+    });
+
+    // 重置视角
+    $('btnReset').addEventListener('click', () => {
+      camera.position.copy(initialPos);
+      controls.target.copy(center);
+      controls.update();
+      clearSelection();
+      explodeInput.value = 0;
+      applyExplode();
+    });
+
+    // 点击拾取 + 高亮 + 信息卡
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = null;
+    let selected = [];
+    const infoCard = $('infoCard');
+
+    function clearSelection() {
+      for (const mesh of selected) {
+        const m = mesh.material;
+        if (m.emissive) m.emissive.setHex(mesh.userData.baseEmissive ?? 0x000000);
+        if (m.emissiveIntensity !== undefined) {
+          m.emissiveIntensity = mesh.userData.baseEmissiveIntensity ?? 1;
+        }
+      }
+      selected = [];
+      infoCard.hidden = true;
+    }
+
+    function selectMesh(mesh) {
+      clearSelection();
+      selected = [mesh];
+      const m = mesh.material;
+      if (m.emissive) m.emissive.set(0xffb300);
+      if (m.emissiveIntensity !== undefined) m.emissiveIntensity = 0.55;
+      $('infoName').textContent = mesh.userData.pick.name;
+      $('infoText').textContent = mesh.userData.pick.info;
+      infoCard.hidden = false;
+    }
+
+    $('infoClose').addEventListener('click', clearSelection);
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!pointerDownPos) return;
+      const dx = e.clientX - pointerDownPos.x;
+      const dy = e.clientY - pointerDownPos.y;
+      pointerDownPos = null;
+      if (Math.hypot(dx, dy) > 6) return; // 拖动旋转，不算点击
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(pickables, false);
+      if (hits.length > 0) {
+        selectMesh(hits[0].object);
+      } else {
+        clearSelection();
+      }
+    });
+
+    // 悬停指针样式
+    let lastHoverCheck = 0;
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      const now = performance.now();
+      if (now - lastHoverCheck < 80) return;
+      lastHoverCheck = now;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(pickables, false);
+      renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : '';
+    });
+
+    // 窗口尺寸
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 动画循环
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      controls.update(dt);
+      renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
+    }
+    animate();
+
+    // 就绪
+    window.__conceptReady = true;
+    window.__conceptDebug = { scene, camera, controls, renderer, pickables }; // 便于自动化测试
+    $('loading').classList.add('hidden');
+  </script>
+</body>
+</html>
